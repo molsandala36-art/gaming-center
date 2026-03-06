@@ -3,50 +3,19 @@ import sqlite3
 import pandas as pd
 from datetime import datetime
 import hashlib
-import plotly.express as px
 from fpdf import FPDF
+import plotly.express as px
 from streamlit_autorefresh import st_autorefresh
 
-DB="gaming_center.db"
+DB="gaming_ultimate.db"
 PASSWORD_HASH=hashlib.sha256("199233".encode()).hexdigest()
 
-
-# -----------------
-# Login
-# -----------------
-
-def login():
-
-    if "auth" not in st.session_state:
-
-        st.title("🔐 Gaming Center Login")
-
-        pwd=st.text_input("Password",type="password")
-
-        if st.button("Login"):
-
-            if hashlib.sha256(pwd.encode()).hexdigest()==PASSWORD_HASH:
-
-                st.session_state.auth=True
-                st.rerun()
-
-            else:
-
-                st.error("Wrong password")
-
-        return False
-
-    return True
-
-
-# -----------------
-# Database
-# -----------------
+# ----------------------
+# DATABASE
+# ----------------------
 
 def db():
-
     return sqlite3.connect(DB,check_same_thread=False)
-
 
 def init_db():
 
@@ -79,10 +48,38 @@ def init_db():
         )
         """)
 
+        conn.commit()
 
-# -----------------
-# Invoice
-# -----------------
+# ----------------------
+# LOGIN
+# ----------------------
+
+def login():
+
+    if "auth" not in st.session_state:
+
+        st.title("🎮 Gaming Center Login")
+
+        pwd=st.text_input("Password",type="password")
+
+        if st.button("Login"):
+
+            if hashlib.sha256(pwd.encode()).hexdigest()==PASSWORD_HASH:
+
+                st.session_state.auth=True
+                st.rerun()
+
+            else:
+
+                st.error("Wrong password")
+
+        return False
+
+    return True
+
+# ----------------------
+# INVOICE
+# ----------------------
 
 def create_invoice(device,user,total):
 
@@ -91,7 +88,6 @@ def create_invoice(device,user,total):
     pdf.add_page()
 
     pdf.set_font("Arial","B",16)
-
     pdf.cell(0,10,"Gaming Center Invoice",0,1)
 
     pdf.set_font("Arial","",12)
@@ -106,63 +102,11 @@ def create_invoice(device,user,total):
 
     return name
 
+# ----------------------
+# DEVICES
+# ----------------------
 
-# -----------------
-# Main App
-# -----------------
-
-def app():
-
-    init_db()
-
-    st_autorefresh(interval=5000,key="refresh")
-
-    st.title("🎮 Gaming Center Manager Pro")
-
-    with db() as conn:
-
-        members=[m[0] for m in conn.execute("SELECT name FROM members")]
-
-        products=conn.execute("SELECT name,price,stock FROM products").fetchall()
-
-    # -------- sidebar --------
-
-    st.sidebar.title("Control Panel")
-
-    with st.sidebar.expander("Add Member"):
-
-        n=st.text_input("Member name")
-
-        if st.button("Add"):
-
-            with db() as conn:
-
-                conn.execute("INSERT INTO members(name) VALUES(?)",(n,))
-                conn.commit()
-
-            st.rerun()
-
-    with st.sidebar.expander("Add Product"):
-
-        pn=st.text_input("Product name")
-        pp=st.number_input("Price",0.0)
-        ps=st.number_input("Stock",0)
-
-        if st.button("Save product"):
-
-            with db() as conn:
-
-                conn.execute(
-                "INSERT INTO products(name,price,stock) VALUES(?,?,?)",
-                (pn,pp,ps))
-
-                conn.commit()
-
-            st.rerun()
-
-    device_count=st.sidebar.number_input("Devices",1,50,6)
-
-    # -------- devices --------
+def device_system(device_count):
 
     if "devices" not in st.session_state:
 
@@ -170,14 +114,14 @@ def app():
 
     for i in range(1,device_count+1):
 
-        if f"d{i}" not in st.session_state.devices:
+        if f"PS{i}" not in st.session_state.devices:
 
-            st.session_state.devices[f"d{i}"]={
-                "active":False,
-                "user":"",
-                "start":None,
-                "rate":20,
-                "buffet":0
+            st.session_state.devices[f"PS{i}"]={
+            "active":False,
+            "start":None,
+            "rate":20,
+            "buffet":0,
+            "user":"Guest"
             }
 
     cols=st.columns(3)
@@ -188,24 +132,24 @@ def app():
 
             if not data["active"]:
 
-                st.subheader(f"🟢 Device {dev}")
+                st.subheader(f"🟢 {dev}")
 
-                user=st.selectbox("Customer",["Guest"]+members,key=dev)
+                user=st.text_input("Customer",key=f"u{dev}")
 
-                rate=st.number_input("Hour price",20,key=f"r{dev}")
+                rate=st.number_input("Hour price",0,100,20,key=f"r{dev}")
 
                 if st.button("Start",key=f"s{dev}"):
 
                     data["active"]=True
-                    data["user"]=user
                     data["start"]=datetime.now()
                     data["rate"]=rate
+                    data["user"]=user
 
                     st.rerun()
 
             else:
 
-                st.subheader(f"🔵 Device {dev}")
+                st.subheader(f"🔵 {dev}")
 
                 now=datetime.now()
 
@@ -215,19 +159,13 @@ def app():
 
                 cost=round((dur/3600)*data["rate"]+data["buffet"],2)
 
-                st.info(f"{minutes} minutes | {cost} DH")
+                st.info(f"{minutes} min | {cost} DH")
 
-                with st.expander("Buffet orders"):
-                    for p_index, (pn, pp, ps) in enumerate(products):
-                        if st.button(f"{pn} {pp}DH", key=f"buffet_{dev}_{p_index}"):
-                            data["buffet"] += pp
-                            with db() as conn:
-                                conn.execute(
-                                    "UPDATE products SET stock=stock-1 WHERE name=?",
-                                    (pn,)
-                                )
-                                conn.commit()
-                            st.rerun()
+                if st.button("Snack +10DH",key=f"b{dev}"):
+
+                    data["buffet"]+=10
+
+                    st.rerun()
 
                 if st.button("End Session",key=f"e{dev}"):
 
@@ -235,7 +173,8 @@ def app():
 
                         conn.execute(
                         "INSERT INTO sessions(device,customer,start,end,total) VALUES(?,?,?,?,?)",
-                        (dev,data["user"],data["start"],now,cost))
+                        (dev,data["user"],data["start"],now,cost)
+                        )
 
                         conn.commit()
 
@@ -244,17 +183,56 @@ def app():
                     st.success("Session saved")
 
                     st.download_button(
-                    "Download invoice",
+                    "Download Invoice",
                     open(file,"rb"),
-                    file_name=file)
+                    file_name=file
+                    )
 
                     data["active"]=False
+                    data["buffet"]=0
 
                     st.rerun()
 
-    # -------- dashboard --------
+# ----------------------
+# PRODUCTS
+# ----------------------
 
-    st.divider()
+def buffet():
+
+    st.subheader("🥤 Buffet Products")
+
+    with db() as conn:
+
+        df=pd.read_sql("SELECT * FROM products",conn)
+
+    st.dataframe(df,use_container_width=True)
+
+    with st.expander("Add product"):
+
+        name=st.text_input("Product")
+
+        price=st.number_input("Price")
+
+        stock=st.number_input("Stock")
+
+        if st.button("Save product"):
+
+            with db() as conn:
+
+                conn.execute(
+                "INSERT INTO products(name,price,stock) VALUES(?,?,?)",
+                (name,price,stock)
+                )
+
+                conn.commit()
+
+            st.rerun()
+
+# ----------------------
+# DASHBOARD
+# ----------------------
+
+def dashboard():
 
     st.subheader("📊 Revenue Dashboard")
 
@@ -262,22 +240,62 @@ def app():
 
         df=pd.read_sql("SELECT * FROM sessions",conn)
 
-    if not df.empty:
+    if df.empty:
 
-        fig=px.bar(
+        st.info("No sessions yet")
+
+        return
+
+    total=df["total"].sum()
+
+    col1,col2=st.columns(2)
+
+    col1.metric("Total Revenue",round(total,2))
+    col2.metric("Sessions",len(df))
+
+    fig=px.bar(
         df.groupby("device")["total"].sum().reset_index(),
         x="device",
         y="total",
-        title="Revenue per device")
+        title="Revenue per device"
+    )
 
-        st.plotly_chart(fig,use_container_width=True)
+    st.plotly_chart(fig,use_container_width=True)
 
-        st.metric("Total revenue",round(df["total"].sum(),2))
+# ----------------------
+# MAIN
+# ----------------------
 
+def app():
 
-# -----------------
-# Run
-# -----------------
+    st.set_page_config(page_title="Gaming Center Ultimate",layout="wide")
+
+    init_db()
+
+    st_autorefresh(interval=5000,key="refresh")
+
+    st.title("🎮 Gaming Center Manager ULTIMATE")
+
+    menu=st.sidebar.radio(
+        "Navigation",
+        ["Dashboard","Devices","Buffet"]
+    )
+
+    device_count=st.sidebar.slider("Devices",1,30,6)
+
+    if menu=="Dashboard":
+
+        dashboard()
+
+    if menu=="Devices":
+
+        device_system(device_count)
+
+    if menu=="Buffet":
+
+        buffet()
+
+# ----------------------
 
 if __name__=="__main__":
 
